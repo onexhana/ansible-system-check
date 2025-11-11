@@ -1,0 +1,37 @@
+- name: 시스템 점검 (CPU/메모리/디스크/서비스/Ping)
+  hosts: rhel_servers
+  gather_facts: true
+
+  vars:
+    report_filename: "reports/system_report_{{ ansible_facts.date_time.date }}.json"
+
+  tasks:
+    - name: 1. 메모리 사용률(%) 계산 및 변수 저장
+      ansible.builtin.set_fact:
+        memory_usage_percent: "{{ ((ansible_facts.memtotal_mb - ansible_facts.memfree_mb) / ansible_facts.memtotal_mb * 100) | round(2) }}"
+
+    - name: 2. 디스크 사용률(%) 임계치(80%) 초과 시 경고
+      ansible.builtin.debug:
+        msg: "경고!! {{ item.mount }} 파티션 사용률 {{ (((item.size_total - item.size_available) | float / item.size_total | float) * 100) | round(2) }}% 입니다. (임계치 80% 초과)"
+      loop: "{{ ansible_facts.mounts }}"
+      when: (((item.size_total - item.size_available) | float / item.size_total | float) * 100) > 80
+
+    - name: 3. 서버 접근성(Ping) 최종 확인
+      ansible.builtin.ping:
+
+    - name: 4. 핵심 서비스 상태 점검 (sshd, nginx)
+      ansible.builtin.service:
+        name: "{{ item }}"
+        state: started
+      loop:
+        - sshd
+        - nginx
+      register: service_status
+      ignore_errors: true 
+
+    - name: 5. 결과 보고서 생성 및 제어 노드에 저장
+      ansible.builtin.template:
+        src: system_report.j2   # (곧 만들 템플릿 파일)
+        dest: "{{ report_filename }}"
+      delegate_to: localhost
+      run_once: true

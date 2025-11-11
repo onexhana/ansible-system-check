@@ -1,0 +1,30 @@
+{
+    "report_generated_on": "{{ ansible_facts.date_time.iso8601 }}",
+    "target_host": "{{ ansible_facts.hostname }}",
+    "os_info": "{{ ansible_facts.distribution }} {{ ansible_facts.distribution_version }}",
+    "system_check": {
+        "cpu_cores": {{ ansible_facts.processor_vcpus }},
+        "memory": {
+            "total_mb": {{ ansible_facts.memtotal_mb }},
+            "free_mb": {{ ansible_facts.memfree_mb }},
+            "usage_percent": {{ memory_usage_percent }}
+        },
+        "disks": [
+        {% for disk in ansible_facts.mounts %}
+            {
+                "mount": "{{ disk.mount }}",
+                "device": "{{ disk.device }}",
+                "usage_percent": "{{ (((disk.size_total - disk.size_available) | float / disk.size_total | float) * 100) | round(2) }}"
+            }{% if not loop.last %},{% endif %}
+        {% endfor %}
+        ],
+        "services": [
+        {% for service in service_status.results %}
+            {
+                "name": "{{ service.item }}",
+                "status": "{{ 'Running' if service.state is defined and service.state == 'started' else ('Not Found' if service.failed else 'Stopped') }}"
+            }{% if not loop.last %},{% endif %}
+        {% endfor %}
+        ]
+    }
+}
